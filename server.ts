@@ -3182,9 +3182,19 @@ async function startServer() {
   const isProd = process.env['NODE_ENV'] === 'production';
   const port = Number(process.env['PORT']) || 3000;
 
+  // Always serve static media from /images and legacy /src/assets/images paths
+  const publicImagesDir = path.resolve(__dirname, 'public', 'images');
+  if (fs.existsSync(publicImagesDir)) {
+    app.use('/images', express.static(publicImagesDir));
+    app.use('/src/assets/images', express.static(publicImagesDir));
+  }
+
   if (!isProd) {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: process.env['ENABLE_HMR'] === 'true',
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

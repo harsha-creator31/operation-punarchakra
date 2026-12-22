@@ -1,4 +1,4 @@
-const CACHE_NAME = 'punarchakra-v3';
+const CACHE_NAME = 'punarchakra-v5';
 const STATIC_ASSETS = ['/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -28,6 +28,18 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+
+  // Never intercept Vite dev server modules or HMR endpoints
+  if (
+    url.pathname.startsWith('/@vite/') ||
+    url.pathname.startsWith('/@react-refresh') ||
+    url.pathname.startsWith('/@fs/') ||
+    url.pathname.startsWith('/@id/') ||
+    url.pathname.startsWith('/node_modules/') ||
+    url.pathname.startsWith('/src/')
+  ) {
+    return;
+  }
 
   // Never cache API calls
   if (url.pathname.startsWith('/api/')) {

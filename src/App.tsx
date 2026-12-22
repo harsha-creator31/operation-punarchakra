@@ -13,6 +13,7 @@ import { AdminPage } from './pages/AdminPage';
 import type { Lang } from './lib/i18n';
 import type { PlasticType, PriceItem, ProjectItem, ProjectPhoto, StatItem } from './types';
 import { createFallbackBootstrap, type SafeBootstrapPayload } from './lib/fallbackBootstrap';
+import { normalizeImageUrl } from './lib/images';
 import { resilientFetch } from './lib/autoHeal';
 
 function isDebugMode(): boolean {
@@ -47,7 +48,10 @@ function normalizeBootstrap(raw: unknown, lang: Lang): SafeBootstrapPayload {
     : {}) as Record<string, unknown>;
 
   const plastics = Array.isArray(obj['plastics']) && obj['plastics'].length > 0
-    ? (obj['plastics'] as PlasticType[])
+    ? (obj['plastics'] as PlasticType[]).map((p) => ({
+        ...p,
+        imageUrl: normalizeImageUrl(p?.imageUrl),
+      }))
     : fb.plastics;
   const statistics = Array.isArray(obj['statistics']) && obj['statistics'].length > 0
     ? (obj['statistics'] as StatItem[])
@@ -55,8 +59,18 @@ function normalizeBootstrap(raw: unknown, lang: Lang): SafeBootstrapPayload {
   const prices = Array.isArray(obj['prices']) && obj['prices'].length > 0
     ? (obj['prices'] as PriceItem[])
     : fb.prices;
-  const projects = Array.isArray(obj['projects']) ? (obj['projects'] as ProjectItem[]) : [];
-  const gallery = Array.isArray(obj['gallery']) ? (obj['gallery'] as ProjectPhoto[]) : [];
+  const projects = Array.isArray(obj['projects'])
+    ? (obj['projects'] as ProjectItem[]).map((p) => ({
+        ...p,
+        coverImage: normalizeImageUrl(p?.coverImage),
+      }))
+    : [];
+  const gallery = Array.isArray(obj['gallery'])
+    ? (obj['gallery'] as ProjectPhoto[]).map((g) => ({
+        ...g,
+        imageData: normalizeImageUrl(g?.imageData),
+      }))
+    : [];
   const aboutPreview =
     obj['aboutPreview'] && typeof obj['aboutPreview'] === 'object'
       ? (obj['aboutPreview'] as SafeBootstrapPayload['aboutPreview'])
@@ -74,7 +88,7 @@ function normalizeBootstrap(raw: unknown, lang: Lang): SafeBootstrapPayload {
     gallery,
     aboutPreview,
     prices,
-    _isFallback: false,
+    _isFallback: Boolean(obj['_standalone']),
   };
 }
 

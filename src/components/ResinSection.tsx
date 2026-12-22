@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ChevronRight, X } from 'lucide-react';
 import type { PlasticType } from '../types';
 import type { Lang } from '../lib/i18n';
-import { RESIN_IMAGES_BY_CODE } from '../lib/images';
+import { RESIN_IMAGES_BY_CODE, normalizeImageUrl } from '../lib/images';
 
 /** Clean studio visual for #7 Other (Multi-layer wrappers & mixed films) */
 const MultiLayerStudioGraphic: React.FC<{ className?: string }> = ({ className = 'w-full h-full' }) => (
@@ -39,7 +39,7 @@ export const ResinVisual: React.FC<{
   className?: string;
 }> = ({ resinCode, shortName, imageUrl, className = 'w-full h-full object-cover' }) => {
   const [failed, setFailed] = useState(false);
-  const src = RESIN_IMAGES_BY_CODE[resinCode] || imageUrl || '';
+  const src = RESIN_IMAGES_BY_CODE[resinCode] || normalizeImageUrl(imageUrl) || '';
 
   if (resinCode === 7 || failed || !src) {
     return <MultiLayerStudioGraphic className={className} />;

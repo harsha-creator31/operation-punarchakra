@@ -85,6 +85,12 @@ export const PlasticHubPage: React.FC<{
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imageDataUrl: dataUrl, language: lang }),
       });
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          'AI scan endpoint is unavailable on this host. Ensure /api/ai/scan is deployed and GEMINI_API_KEY is set.'
+        );
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Could not scan photo right now.');
       if (!data.result) throw new Error('Could not read plastic details. Please try again.');
@@ -113,6 +119,12 @@ export const PlasticHubPage: React.FC<{
           language: lang,
         }),
       });
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          'Deep AI endpoint is unavailable on this host. Ensure GEMINI_API_KEY is set in server environment variables.'
+        );
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Could not load extra AI information.');
       if (!data.details) throw new Error('No extra details returned. Please try again.');

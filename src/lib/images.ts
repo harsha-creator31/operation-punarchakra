@@ -1,17 +1,25 @@
 export const IMAGES = {
-  hero: '/src/assets/images/hero_cleanup_volunteers_1797908898832.jpg',
-  riverPlastic: '/src/assets/images/problem_river_plastic_1797908897481.jpg',
-  landfillYard: '/src/assets/images/problem_landfill_yard_1797908897725.jpg',
-  sortedBales: '/src/assets/images/recycling_sorted_bales_1797908900263.jpg',
-  pelletsProcess: '/src/assets/images/recycling_pellets_process_1797908900726.jpg',
-  beachDrive: '/src/assets/images/community_beach_drive_1797908900652.jpg',
-  resinPET: '/src/assets/images/plastic_pet_bottles_1797912021497.jpg',
-  resinHDPE: '/src/assets/images/plastic_hdpe_containers_1797912021662.jpg',
-  resinPVC: '/src/assets/images/plastic_pvc_pipes_1797912019782.jpg',
-  resinLDPE: '/src/assets/images/plastic_ldpe_film_1797912021586.jpg',
-  resinPP: '/src/assets/images/plastic_pp_caps_tubs_1797912021491.jpg',
-  resinPS: '/src/assets/images/plastic_ps_foam_1797912023070.jpg',
+  hero: '/images/hero_cleanup_volunteers_1797908898832.jpg',
+  riverPlastic: '/images/problem_river_plastic_1797908897481.jpg',
+  landfillYard: '/images/problem_landfill_yard_1797908897725.jpg',
+  sortedBales: '/images/recycling_sorted_bales_1797908900263.jpg',
+  pelletsProcess: '/images/recycling_pellets_process_1797908900726.jpg',
+  beachDrive: '/images/community_beach_drive_1797908900652.jpg',
+  resinPET: '/images/plastic_pet_bottles_1797912021497.jpg',
+  resinHDPE: '/images/plastic_hdpe_containers_1797912021662.jpg',
+  resinPVC: '/images/plastic_pvc_pipes_1797912019782.jpg',
+  resinLDPE: '/images/plastic_ldpe_film_1797912021586.jpg',
+  resinPP: '/images/plastic_pp_caps_tubs_1797912021491.jpg',
+  resinPS: '/images/plastic_ps_foam_1797912023070.jpg',
 } as const;
+
+export function normalizeImageUrl(url?: string | null): string {
+  if (!url || typeof url !== 'string') return '';
+  if (url.startsWith('/src/assets/images/')) {
+    return url.replace('/src/assets/images/', '/images/');
+  }
+  return url;
+}
 
 export const RESIN_IMAGES_BY_CODE: Record<number, string> = {
   1: IMAGES.resinPET,
