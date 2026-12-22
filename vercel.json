@@ -1,10 +1,6 @@
 {
   "rewrites": [
     {
-      "source": "/api/(.*)",
-      "destination": "/api/$1"
-    },
-    {
       "source": "/((?!api/|assets/|images/|src/assets/|sw\\.js|manifest\\.json|icon\\.svg|favicon\\.ico|apple-touch-icon\\.png|pwa-.*\\.png|.*\\.(?:jpg|jpeg|png|webp|gif|svg|ico|woff2?|css|js|json|map)$).*)",
       "destination": "/index.html"
     }

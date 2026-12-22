@@ -1,7 +1,6 @@
-import type { ServerResponse } from 'node:http';
-import { getServerGemini, parseLooseJson, readJsonBody, sendJson, type VercelRequest } from '../../_utils.ts';
+import { getServerGemini, parseLooseJson, readJsonBody, sendJson } from '../../_utils.js';
 
-export default async function handler(req: VercelRequest, res: ServerResponse) {
+export default async function handler(req, res) {
   if (req.method !== 'POST') {
     sendJson(res, 405, { error: 'Method not allowed.' });
     return;
@@ -15,7 +14,7 @@ export default async function handler(req: VercelRequest, res: ServerResponse) {
     return;
   }
 
-  let body: Record<string, unknown>;
+  let body;
   try {
     body = await readJsonBody(req);
   } catch (err) {
@@ -23,10 +22,10 @@ export default async function handler(req: VercelRequest, res: ServerResponse) {
     return;
   }
 
-  const item = typeof body['item'] === 'string' ? body['item'].trim() : '';
-  const resinCode = typeof body['resinCode'] === 'string' ? body['resinCode'].trim() : 'Unclear';
-  const language = body['language'] === 'te' ? 'te' : 'en';
-  const imageDataUrl = typeof body['imageDataUrl'] === 'string' ? body['imageDataUrl'].trim() : '';
+  const item = typeof body.item === 'string' ? body.item.trim() : '';
+  const resinCode = typeof body.resinCode === 'string' ? body.resinCode.trim() : 'Unclear';
+  const language = body.language === 'te' ? 'te' : 'en';
+  const imageDataUrl = typeof body.imageDataUrl === 'string' ? body.imageDataUrl.trim() : '';
 
   if (!item) {
     sendJson(res, 400, { error: 'Missing scanned item details.' });
@@ -47,9 +46,7 @@ Return a single valid JSON object with keys: overview, healthSafety, recyclingSt
   const m = imageDataUrl
     ? /^data:(image\/(?:jpeg|jpg|png|webp|gif|bmp|avif));base64,([\s\S]+)$/i.exec(imageDataUrl)
     : null;
-  const userInput:
-    | string
-    | Array<{ type: 'image'; mime_type: string; data: string } | { type: 'text'; text: string }> =
+  const userInput =
     m && m[1] && m[2]
       ? [
           {
@@ -62,15 +59,15 @@ Return a single valid JSON object with keys: overview, healthSafety, recyclingSt
       : promptText;
 
   const schema = {
-    type: 'object' as const,
+    type: 'object',
     properties: {
-      overview: { type: 'string' as const },
-      healthSafety: { type: 'string' as const },
-      recyclingSteps: { type: 'array' as const, items: { type: 'string' as const } },
-      scrapValueIndia: { type: 'string' as const },
-      alternatives: { type: 'array' as const, items: { type: 'string' as const } },
-      disposalTips: { type: 'string' as const },
-      localNote: { type: 'string' as const },
+      overview: { type: 'string' },
+      healthSafety: { type: 'string' },
+      recyclingSteps: { type: 'array', items: { type: 'string' } },
+      scrapValueIndia: { type: 'string' },
+      alternatives: { type: 'array', items: { type: 'string' } },
+      disposalTips: { type: 'string' },
+      localNote: { type: 'string' },
     },
     required: ['overview', 'healthSafety', 'recyclingSteps', 'scrapValueIndia', 'alternatives', 'disposalTips', 'localNote'],
   };
@@ -89,8 +86,8 @@ Return a single valid JSON object with keys: overview, healthSafety, recyclingSt
         ...(attempt.useSchema
           ? {
               response_format: {
-                type: 'text' as const,
-                mime_type: 'application/json' as const,
+                type: 'text',
+                mime_type: 'application/json',
                 schema,
               },
             }
@@ -98,22 +95,22 @@ Return a single valid JSON object with keys: overview, healthSafety, recyclingSt
         store: false,
       });
 
-      const raw = interaction.output_text?.trim() || '';
+      const raw = (interaction.output_text || '').trim();
       if (!raw) continue;
-      const parsed = parseLooseJson<Record<string, unknown>>(raw);
+      const parsed = parseLooseJson(raw);
       sendJson(res, 200, {
         details: {
-          overview: String(parsed['overview'] || ''),
-          healthSafety: String(parsed['healthSafety'] || ''),
-          recyclingSteps: Array.isArray(parsed['recyclingSteps'])
-            ? parsed['recyclingSteps'].map((s) => String(s)).filter(Boolean)
+          overview: String(parsed.overview || ''),
+          healthSafety: String(parsed.healthSafety || ''),
+          recyclingSteps: Array.isArray(parsed.recyclingSteps)
+            ? parsed.recyclingSteps.map((s) => String(s)).filter(Boolean)
             : [],
-          scrapValueIndia: String(parsed['scrapValueIndia'] || ''),
-          alternatives: Array.isArray(parsed['alternatives'])
-            ? parsed['alternatives'].map((s) => String(s)).filter(Boolean)
+          scrapValueIndia: String(parsed.scrapValueIndia || ''),
+          alternatives: Array.isArray(parsed.alternatives)
+            ? parsed.alternatives.map((s) => String(s)).filter(Boolean)
             : [],
-          disposalTips: String(parsed['disposalTips'] || ''),
-          localNote: String(parsed['localNote'] || ''),
+          disposalTips: String(parsed.disposalTips || ''),
+          localNote: String(parsed.localNote || ''),
           modelUsed: attempt.model,
         },
       });

@@ -1,7 +1,6 @@
-import type { ServerResponse } from 'node:http';
-import { getServerGemini, readJsonBody, sendJson, type VercelRequest } from '../_utils.ts';
+import { getServerGemini, readJsonBody, sendJson } from '../_utils.js';
 
-export default async function handler(req: VercelRequest, res: ServerResponse) {
+export default async function handler(req, res) {
   if (req.method !== 'POST') {
     sendJson(res, 405, { error: 'Method not allowed.' });
     return;
@@ -15,7 +14,7 @@ export default async function handler(req: VercelRequest, res: ServerResponse) {
     return;
   }
 
-  let body: Record<string, unknown>;
+  let body;
   try {
     body = await readJsonBody(req);
   } catch (err) {
@@ -23,8 +22,8 @@ export default async function handler(req: VercelRequest, res: ServerResponse) {
     return;
   }
 
-  const question = typeof body['question'] === 'string' ? body['question'].trim() : '';
-  const language = body['language'] === 'te' ? 'te' : 'en';
+  const question = typeof body.question === 'string' ? body.question.trim() : '';
+  const language = body.language === 'te' ? 'te' : 'en';
   if (!question) {
     sendJson(res, 400, { error: 'Please ask a question about plastic recycling or Punarchakra.' });
     return;
@@ -42,10 +41,8 @@ export default async function handler(req: VercelRequest, res: ServerResponse) {
       store: false,
     });
 
-    const answer = interaction.output_text?.trim();
-    if (!answer) {
-      throw new Error('Empty AI answer.');
-    }
+    const answer = (interaction.output_text || '').trim();
+    if (!answer) throw new Error('Empty AI answer.');
     sendJson(res, 200, {
       answer,
       citations: [],
@@ -61,7 +58,7 @@ export default async function handler(req: VercelRequest, res: ServerResponse) {
         system_instruction: `You are the Punarchakra AI Guide (contact: +91 76010 18477). ${langRule}`,
         store: false,
       });
-      const answer = fb.output_text?.trim();
+      const answer = (fb.output_text || '').trim();
       if (!answer) throw new Error('Empty fallback answer.');
       sendJson(res, 200, {
         answer,

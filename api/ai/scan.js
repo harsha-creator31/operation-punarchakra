@@ -1,28 +1,6 @@
-import type { ServerResponse } from 'node:http';
-import {
-  getServerGemini,
-  inferResinMeta,
-  parseLooseJson,
-  readJsonBody,
-  sendJson,
-  type VercelRequest,
-} from '../_utils.ts';
+import { getServerGemini, inferResinMeta, parseLooseJson, readJsonBody, sendJson } from '../_utils.js';
 
-interface ScanOutput {
-  item: string;
-  resinCode: string;
-  resinNumber: number | null;
-  plasticShortName: string;
-  verdict: 'Recyclable' | 'Not easily recyclable' | 'Check locally';
-  confidence: 'High' | 'Medium' | 'Low';
-  preparation: string;
-  whereItGoes: string;
-  localNote: string;
-  askForBetterPhoto: boolean;
-  modelUsed: string;
-}
-
-export default async function handler(req: VercelRequest, res: ServerResponse) {
+export default async function handler(req, res) {
   if (req.method !== 'POST') {
     sendJson(res, 405, { error: 'Method not allowed.' });
     return;
@@ -37,7 +15,7 @@ export default async function handler(req: VercelRequest, res: ServerResponse) {
     return;
   }
 
-  let body: Record<string, unknown>;
+  let body;
   try {
     body = await readJsonBody(req);
   } catch (err) {
@@ -45,8 +23,8 @@ export default async function handler(req: VercelRequest, res: ServerResponse) {
     return;
   }
 
-  const imageDataUrl = typeof body['imageDataUrl'] === 'string' ? body['imageDataUrl'].trim() : '';
-  const language = body['language'] === 'te' ? 'te' : 'en';
+  const imageDataUrl = typeof body.imageDataUrl === 'string' ? body.imageDataUrl.trim() : '';
+  const language = body.language === 'te' ? 'te' : 'en';
 
   const m = /^data:(image\/(?:jpeg|jpg|png|webp|gif|bmp|avif));base64,([\s\S]+)$/i.exec(imageDataUrl);
   if (!m || !m[1] || !m[2]) {
@@ -68,16 +46,16 @@ export default async function handler(req: VercelRequest, res: ServerResponse) {
   const promptText = `Identify the plastic item in this photo, its resin code ("1 - PET", "2 - HDPE", "3 - PVC", "4 - LDPE", "5 - PP", "6 - PS", "7 - Other", or "Unclear"), recyclability verdict ("Recyclable", "Not easily recyclable", or "Check locally"), confidence ("High", "Medium", or "Low"), preparation steps, where to drop it in India, and a short local note. ${langNote}`;
 
   const schema = {
-    type: 'object' as const,
+    type: 'object',
     properties: {
-      item: { type: 'string' as const },
-      resinCode: { type: 'string' as const },
-      verdict: { type: 'string' as const, enum: ['Recyclable', 'Not easily recyclable', 'Check locally'] },
-      confidence: { type: 'string' as const, enum: ['High', 'Medium', 'Low'] },
-      preparation: { type: 'string' as const },
-      whereItGoes: { type: 'string' as const },
-      localNote: { type: 'string' as const },
-      askForBetterPhoto: { type: 'boolean' as const },
+      item: { type: 'string' },
+      resinCode: { type: 'string' },
+      verdict: { type: 'string', enum: ['Recyclable', 'Not easily recyclable', 'Check locally'] },
+      confidence: { type: 'string', enum: ['High', 'Medium', 'Low'] },
+      preparation: { type: 'string' },
+      whereItGoes: { type: 'string' },
+      localNote: { type: 'string' },
+      askForBetterPhoto: { type: 'boolean' },
     },
     required: ['item', 'resinCode', 'verdict', 'confidence', 'preparation', 'whereItGoes', 'localNote', 'askForBetterPhoto'],
   };
@@ -88,7 +66,7 @@ export default async function handler(req: VercelRequest, res: ServerResponse) {
     { model: 'gemini-3.5-flash-lite', useSchema: false },
   ];
 
-  let lastErr: unknown = null;
+  let lastErr = null;
   for (const attempt of attempts) {
     try {
       const interaction = await ai.interactions.create({
@@ -101,8 +79,8 @@ export default async function handler(req: VercelRequest, res: ServerResponse) {
         ...(attempt.useSchema
           ? {
               response_format: {
-                type: 'text' as const,
-                mime_type: 'application/json' as const,
+                type: 'text',
+                mime_type: 'application/json',
                 schema,
               },
             }
@@ -110,12 +88,12 @@ export default async function handler(req: VercelRequest, res: ServerResponse) {
         store: false,
       });
 
-      const raw = interaction.output_text?.trim() || '';
+      const raw = (interaction.output_text || '').trim();
       if (!raw) continue;
-      const parsed = parseLooseJson<Partial<ScanOutput>>(raw);
+      const parsed = parseLooseJson(raw);
       const resinCode = String(parsed.resinCode || 'Unclear').trim();
       const meta = inferResinMeta(`${resinCode} ${parsed.item || ''}`);
-      const verdict: ScanOutput['verdict'] =
+      const verdict =
         parsed.verdict === 'Recyclable' ||
         parsed.verdict === 'Not easily recyclable' ||
         parsed.verdict === 'Check locally'
@@ -125,7 +103,7 @@ export default async function handler(req: VercelRequest, res: ServerResponse) {
           : meta.resinNumber === 3 || meta.resinNumber === 6 || meta.resinNumber === 7
           ? 'Not easily recyclable'
           : 'Check locally';
-      const confidence: ScanOutput['confidence'] =
+      const confidence =
         parsed.confidence === 'High' || parsed.confidence === 'Medium' || parsed.confidence === 'Low'
           ? parsed.confidence
           : 'Medium';

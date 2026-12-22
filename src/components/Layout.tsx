@@ -5,6 +5,7 @@ import { IMAGE_CREDITS } from '../lib/images';
 import { buildWhatsAppUrl } from '../lib/utils';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWA';
 import { getAdminSession, subscribeAdminSession } from '../lib/firebase';
+import { PunarchakraLogo } from './PunarchakraLogo';
 
 interface HeaderProps {
   lang: Lang;
@@ -34,31 +35,12 @@ export const Header: React.FC<HeaderProps> = ({ lang, onToggleLang, path, naviga
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-[#E5E7EB]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-        {/* Zone 1: Brand Wordmark */}
+        {/* Zone 1: Brand Wordmark & Logo */}
         <button
           onClick={() => handleNav('/')}
-          className="text-xl font-bold tracking-tight text-[#141414] whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-2"
-          style={{ fontFamily: 'var(--font-display)' }}
+          className="whitespace-nowrap shrink-0 cursor-pointer flex items-center"
         >
-          <svg
-            width="24"
-            height="24"
-            viewBox="0 0 192 192"
-            aria-hidden="true"
-            className="shrink-0"
-          >
-            <circle
-              cx="96"
-              cy="96"
-              r="60"
-              fill="none"
-              stroke="#D62828"
-              strokeWidth="18"
-              strokeLinecap="round"
-              strokeDasharray="96 30"
-            />
-          </svg>
-          {t.brand}
+          <PunarchakraLogo size={36} label={t.brand} />
         </button>
 
         {/* Zone 2: Clean Typography Nav Links */}
@@ -180,9 +162,7 @@ export const Footer: React.FC<FooterProps> = ({ lang, onToggleLang, navigate, se
     <footer className="bg-white border-t border-[#E5E7EB] mt-20">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 grid grid-cols-1 md:grid-cols-12 gap-10">
         <div className="md:col-span-4 space-y-4">
-          <div className="text-xl font-bold text-[#141414]" style={{ fontFamily: 'var(--font-display)' }}>
-            {t.brand}
-          </div>
+          <PunarchakraLogo size={38} label={t.brand} />
           <p className="text-sm text-[#52525B] leading-relaxed max-w-xs">{t.footer.tagline}</p>
           <p className="text-xs text-[#71717A]">{t.meaning}</p>
           <div className="flex flex-wrap items-center gap-3 pt-1">

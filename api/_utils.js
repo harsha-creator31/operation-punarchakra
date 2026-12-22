@@ -1,40 +1,33 @@
-import type { IncomingMessage, ServerResponse } from 'node:http';
 import { GoogleGenAI } from '@google/genai';
 
-export interface VercelRequest extends IncomingMessage {
-  body?: unknown;
-  query?: Record<string, string | string[] | undefined>;
-}
-
-export interface VercelResponse extends ServerResponse {
-  status: (code: number) => VercelResponse;
-  json: (payload: unknown) => VercelResponse;
-}
-
-export function setCorsAndJson(res: ServerResponse): void {
+export function sendJson(res, statusCode, data) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-}
-
-export function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
-  setCorsAndJson(res);
   res.statusCode = statusCode;
   res.end(JSON.stringify(data));
 }
 
-export async function readJsonBody(req: VercelRequest): Promise<Record<string, unknown>> {
+export function normalizeImageUrl(url) {
+  if (!url || typeof url !== 'string') return '';
+  if (url.startsWith('/src/assets/images/')) {
+    return url.replace('/src/assets/images/', '/images/');
+  }
+  return url;
+}
+
+export async function readJsonBody(req) {
   if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
-    return req.body as Record<string, unknown>;
+    return req.body;
   }
   if (typeof req.body === 'string' && req.body.trim()) {
-    return JSON.parse(req.body) as Record<string, unknown>;
+    return JSON.parse(req.body);
   }
   return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
+    const chunks = [];
     let total = 0;
     const maxBytes = 12 * 1024 * 1024;
-    req.on('data', (chunk: Buffer) => {
+    req.on('data', (chunk) => {
       total += chunk.length;
       if (total > maxBytes) {
         reject(new Error('Image payload is too large (max 12 MB).'));
@@ -46,7 +39,7 @@ export async function readJsonBody(req: VercelRequest): Promise<Record<string, u
     req.on('end', () => {
       try {
         const raw = Buffer.concat(chunks).toString('utf8').trim();
-        resolve(raw ? (JSON.parse(raw) as Record<string, unknown>) : {});
+        resolve(raw ? JSON.parse(raw) : {});
       } catch {
         reject(new Error('Invalid JSON request body.'));
       }
@@ -55,10 +48,10 @@ export async function readJsonBody(req: VercelRequest): Promise<Record<string, u
   });
 }
 
-let cachedClient: GoogleGenAI | null = null;
+let cachedClient = null;
 
-export function getServerGemini(): GoogleGenAI | null {
-  const key = process.env['GEMINI_API_KEY']?.trim();
+export function getServerGemini() {
+  const key = (process.env.GEMINI_API_KEY || '').trim();
   if (!key) return null;
   if (!cachedClient) {
     cachedClient = new GoogleGenAI({ apiKey: key });
@@ -66,29 +59,26 @@ export function getServerGemini(): GoogleGenAI | null {
   return cachedClient;
 }
 
-export function parseLooseJson<T>(raw: string): T {
-  const unfenced = raw
+export function parseLooseJson(raw) {
+  const unfenced = String(raw || '')
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
   try {
-    return JSON.parse(unfenced) as T;
+    return JSON.parse(unfenced);
   } catch {
     const start = unfenced.indexOf('{');
     const end = unfenced.lastIndexOf('}');
     if (start >= 0 && end > start) {
-      return JSON.parse(unfenced.slice(start, end + 1)) as T;
+      return JSON.parse(unfenced.slice(start, end + 1));
     }
     throw new Error('AI response was not valid JSON.');
   }
 }
 
-export function inferResinMeta(resinCodeRaw: string): {
-  resinNumber: number | null;
-  plasticShortName: string;
-} {
-  const text = (resinCodeRaw || '').toUpperCase();
+export function inferResinMeta(resinCodeRaw) {
+  const text = String(resinCodeRaw || '').toUpperCase();
   if (/\b1\b/.test(text) || /\bPETE?\b/.test(text)) return { resinNumber: 1, plasticShortName: 'PET' };
   if (/\b2\b/.test(text) || /\bHDPE\b/.test(text)) return { resinNumber: 2, plasticShortName: 'HDPE' };
   if (/\b3\b/.test(text) || /\bPVC\b/.test(text)) return { resinNumber: 3, plasticShortName: 'PVC' };
@@ -103,4 +93,31 @@ export function inferResinMeta(resinCodeRaw: string): {
     return { resinNumber: 7, plasticShortName: 'Other' };
   }
   return { resinNumber: null, plasticShortName: 'Unclear' };
+}
+
+export async function openPgPoolIfConfigured() {
+  const dbUrl = (process.env.DATABASE_URL || '').trim();
+  const sqlHost = (process.env.SQL_HOST || '').trim();
+  const sqlDb = (process.env.SQL_DB_NAME || '').trim();
+  if (!dbUrl && !(sqlHost && sqlDb)) return null;
+
+  const { Pool } = await import('pg');
+  const useSqlSsl = process.env.SQL_SSL === 'true';
+  return dbUrl
+    ? new Pool({
+        connectionString: dbUrl,
+        ssl: dbUrl.includes('localhost') || dbUrl.includes('127.0.0.1') || dbUrl.includes('sslmode=disable')
+          ? false
+          : { rejectUnauthorized: false },
+        max: 2,
+      })
+    : new Pool({
+        host: sqlHost,
+        port: Number(process.env.SQL_PORT) || 5432,
+        user: process.env.SQL_USER,
+        password: process.env.SQL_PASSWORD,
+        database: sqlDb,
+        ...(useSqlSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+        max: 2,
+      });
 }

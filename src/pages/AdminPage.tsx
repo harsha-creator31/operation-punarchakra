@@ -28,6 +28,7 @@ import {
   ChevronUp,
   Copy,
 } from 'lucide-react';
+import { PunarchakraMark } from '../components/PunarchakraLogo';
 import { auth, authFetch, getAdminSession, logOut, subscribeAdminSession } from '../lib/firebase';
 import { DEFAULT_WHATSAPP_GROUP_URL, buildWhatsAppUrl, formatCurrencyINR, formatDateShort } from '../lib/utils';
 import { AboutEditor } from '../components/AboutEditor';
@@ -276,9 +277,7 @@ export const AdminPage: React.FC<{ onDataChange?: () => void; navigate?: (to: st
             )}
 
             <div className="flex items-center gap-3">
-              <svg width="28" height="28" viewBox="0 0 192 192" aria-hidden="true" className="shrink-0">
-                <circle cx="96" cy="96" r="60" fill="none" stroke="#D62828" strokeWidth="18" strokeLinecap="round" strokeDasharray="96 30" />
-              </svg>
+              <PunarchakraMark size={44} />
               <div>
                 <h1 className="text-3xl sm:text-4xl font-bold text-[#141414]">Admin Portal</h1>
               </div>
@@ -401,9 +400,7 @@ export const AdminPage: React.FC<{ onDataChange?: () => void; navigate?: (to: st
       <aside className="hidden lg:flex lg:flex-col lg:w-64 bg-white border-r border-[#E5E7EB] shrink-0 lg:sticky lg:top-0 lg:h-screen">
         <div className="px-5 py-5 border-b border-[#E5E7EB]">
           <div className="flex items-center gap-2.5">
-            <svg width="24" height="24" viewBox="0 0 192 192" aria-hidden="true" className="shrink-0">
-              <circle cx="96" cy="96" r="60" fill="none" stroke="#D62828" strokeWidth="18" strokeLinecap="round" strokeDasharray="96 30" />
-            </svg>
+            <PunarchakraMark size={34} />
             <div className="min-w-0">
               <div className="text-base font-bold text-[#141414] leading-tight">Punarchakra</div>
               <div className="text-[10px] font-bold tracking-wider uppercase text-[#D62828]">Admin Panel</div>

@@ -3190,13 +3190,66 @@ async function startServer() {
   }
 
   if (!isProd) {
+    const enableHmr = process.env['ENABLE_HMR'] === 'true';
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: process.env['ENABLE_HMR'] === 'true',
+        hmr: enableHmr,
+        ws: enableHmr ? undefined : false,
       },
       appType: 'spa',
     });
+    if (!enableHmr) {
+      app.get('/@vite/client', (_req, res) => {
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.send(`
+const sheetsMap = new Map();
+export function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    style.textContent = content;
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  } else {
+    style.textContent = content;
+  }
+}
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    document.head.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+export function injectQuery(url, queryToInject) {
+  if (!url || (url[0] !== '.' && url[0] !== '/')) return url;
+  const idx = url.indexOf('#');
+  const hash = idx >= 0 ? url.slice(idx) : '';
+  const base = idx >= 0 ? url.slice(0, idx) : url;
+  const sep = base.includes('?') ? '&' : '?';
+  return base + sep + queryToInject + hash;
+}
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+  };
+}
+export class ErrorOverlay extends HTMLElement {}
+`);
+      });
+    }
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
