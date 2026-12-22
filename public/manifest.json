@@ -1,0 +1,31 @@
+{
+  "id": "/",
+  "name": "Punarchakra – Plastic Recycling Platform",
+  "short_name": "Punarchakra",
+  "description": "Give plastic a second life. Join cleanup projects, explore 7 resin codes, track live stats, check scrap prices, and ask our AI guide.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#FFFFFF",
+  "background_color": "#FFFFFF",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

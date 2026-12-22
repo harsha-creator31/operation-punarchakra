@@ -1,0 +1,6 @@
+{
+  "name": "Punarchakra",
+  "description": "Give plastic a second life. Join local plastic cleanup projects, explore the 7 resin codes, track live plastic waste statistics, check recycled scrap prices, scan items with AI, and support community recycling drives.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
