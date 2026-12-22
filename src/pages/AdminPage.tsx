@@ -95,6 +95,11 @@ export const AdminPage: React.FC<{ onDataChange?: () => void; navigate?: (to: st
   const [expandedTeamId, setExpandedTeamId] = useState<number | null>(null);
   const [teamSearch, setTeamSearch] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<{ kind: 'project' | 'team'; id: number; name: string } | null>(null);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [deletingItem, setDeletingItem] = useState(false);
+  const [syncingPrices, setSyncingPrices] = useState(false);
+  const [priceSyncNote, setPriceSyncNote] = useState('');
   const [photos, setPhotos] = useState<Array<{ id: number; projectTitle: string; imageData: string; caption: string; photographer: string; status: string; isCover: boolean }>>([]);
   const [funds, setFunds] = useState<FundItem[]>([]);
   const [donations, setDonations] = useState<Array<{ id: number; receiptNumber: string; donorName: string; donorEmail?: string; donorPhone?: string; amountInr: number; paymentMethod: string; paymentRef?: string; status: string; createdAt?: string }>>([]);
@@ -347,21 +352,45 @@ export const AdminPage: React.FC<{ onDataChange?: () => void; navigate?: (to: st
   const handleConfirmDelete = async () => {
     if (!confirmDelete) return;
     const target = confirmDelete;
-    setConfirmDelete(null);
+    setDeleteError('');
     if (target.kind === 'project') {
-      const res = await authFetch(`/api/admin/projects/${target.id}`, { method: 'DELETE' });
-      if (res.ok) {
+      if (!deletePassword.trim()) {
+        setDeleteError('Please enter your admin password to remove this project.');
+        return;
+      }
+      setDeletingItem(true);
+      try {
+        const res = await authFetch(`/api/admin/projects/${target.id}`, {
+          method: 'DELETE',
+          body: JSON.stringify({ adminPassword: deletePassword }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setDeleteError(data.error || 'Incorrect password or unable to delete project.');
+          return;
+        }
+        setConfirmDelete(null);
+        setDeletePassword('');
+        setDeleteError('');
         showToast(`Deleted project "${target.name}".`);
         refreshAll();
         onDataChange?.();
+      } finally {
+        setDeletingItem(false);
       }
     } else {
-      const res = await authFetch(`/api/admin/teams/${target.id}`, { method: 'DELETE' });
-      if (res.ok) {
-        showToast(`Removed team "${target.name}".`);
-        if (expandedTeamId === target.id) setExpandedTeamId(null);
-        refreshAll();
-        onDataChange?.();
+      setDeletingItem(true);
+      try {
+        const res = await authFetch(`/api/admin/teams/${target.id}`, { method: 'DELETE' });
+        if (res.ok) {
+          setConfirmDelete(null);
+          showToast(`Removed team "${target.name}".`);
+          if (expandedTeamId === target.id) setExpandedTeamId(null);
+          refreshAll();
+          onDataChange?.();
+        }
+      } finally {
+        setDeletingItem(false);
       }
     }
   };
@@ -1086,7 +1115,40 @@ export const AdminPage: React.FC<{ onDataChange?: () => void; navigate?: (to: st
         {tab === 'data' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
             <div className="space-y-3">
-              <h2 className="font-semibold text-[#141414]">Recycled Plastic Price Overrides</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold text-[#141414]">Recycled Plastic Price Overrides</h2>
+                <button
+                  type="button"
+                  disabled={syncingPrices}
+                  onClick={async () => {
+                    setSyncingPrices(true);
+                    setPriceSyncNote('');
+                    try {
+                      const res = await authFetch('/api/admin/prices/sync-web', { method: 'POST' });
+                      const data = await res.json().catch(() => ({}));
+                      if (!res.ok) {
+                        setPriceSyncNote(data.error || 'Could not sync live web prices right now.');
+                        return;
+                      }
+                      setPriceSyncNote(data.message || `Updated ${data.updatedCount || 0} grade(s) from web sources.`);
+                      showToast(`Synced ${data.updatedCount || 0} price grade(s) from web.`);
+                      refreshAll();
+                      onDataChange?.();
+                    } finally {
+                      setSyncingPrices(false);
+                    }
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-[#D62828] hover:bg-[#B01E1E] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncingPrices ? 'animate-spin' : ''}`} />
+                  {syncingPrices ? 'Updating from web…' : 'Sync live web prices (AI)'}
+                </button>
+              </div>
+              {priceSyncNote && (
+                <div className="p-3 rounded-xl bg-[#F7F7F8] border border-[#E5E7EB] text-xs text-[#374151]">
+                  {priceSyncNote}
+                </div>
+              )}
               {prices.map((p) => (
                 <div key={p.id} className="p-4 rounded-xl bg-white border border-[#E5E7EB] flex items-center justify-between gap-3 text-sm">
                   <div>
@@ -1653,10 +1715,20 @@ export const AdminPage: React.FC<{ onDataChange?: () => void; navigate?: (to: st
         />
       )}
 
-      {/* In-app Delete Confirmation Modal (no window.confirm) */}
+      {/* In-app Password-Protected Delete Confirmation Modal (no window.confirm) */}
       {confirmDelete && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white border border-[#E5E7EB] p-6 space-y-4 shadow-xl">
+        <div
+          className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
+          onClick={() => {
+            setConfirmDelete(null);
+            setDeletePassword('');
+            setDeleteError('');
+          }}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white border border-[#E5E7EB] p-6 space-y-4 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3 className="text-lg font-bold text-[#141414]">
               Delete {confirmDelete.kind === 'project' ? 'project' : 'team'}?
             </h3>
@@ -1664,18 +1736,46 @@ export const AdminPage: React.FC<{ onDataChange?: () => void; navigate?: (to: st
               Are you sure you want to permanently remove <strong>{confirmDelete.name}</strong>
               {confirmDelete.kind === 'project' ? ' and its linked teams/photos' : ''}? This cannot be undone.
             </p>
+            {confirmDelete.kind === 'project' && (
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-[#141414]">
+                  Enter Admin Password to confirm removal
+                </label>
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={deletePassword}
+                  onChange={(e) => {
+                    setDeletePassword(e.target.value);
+                    setDeleteError('');
+                  }}
+                  placeholder="Enter your admin password"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#D62828] focus:outline-none text-sm"
+                />
+              </div>
+            )}
+            {deleteError && (
+              <div className="p-2.5 rounded-xl bg-[#FDECEC] text-xs text-[#B01E1E]">
+                {deleteError}
+              </div>
+            )}
             <div className="flex justify-end gap-2">
               <button
-                onClick={() => setConfirmDelete(null)}
+                onClick={() => {
+                  setConfirmDelete(null);
+                  setDeletePassword('');
+                  setDeleteError('');
+                }}
                 className="px-4 py-2 rounded-xl border border-[#E5E7EB] text-sm font-medium text-[#52525B] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 onClick={handleConfirmDelete}
-                className="px-4 py-2 rounded-xl bg-[#D62828] hover:bg-[#B01E1E] text-white text-sm font-semibold cursor-pointer"
+                disabled={deletingItem || (confirmDelete.kind === 'project' && !deletePassword.trim())}
+                className="px-4 py-2 rounded-xl bg-[#D62828] hover:bg-[#B01E1E] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
               >
-                Yes, delete
+                {deletingItem ? 'Removing…' : 'Yes, delete'}
               </button>
             </div>
           </div>

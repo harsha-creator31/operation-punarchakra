@@ -1006,3 +1006,178 @@ Return a single valid JSON object with keys: overview, healthSafety, recyclingSt
 
   return fallback;
 }
+
+export interface WebPriceSyncResult {
+  updatedCount: number;
+  skippedOverrides: number;
+  sources: Array<{ title: string; url: string }>;
+  syncedAt: string;
+  modelUsed: string;
+  message: string;
+}
+
+/**
+ * Daily web-grounded Indian scrap plastic price updater.
+ * Connects to live public websites (IndiaMART, RecycleInMe, PlasticNews, CPCB, etc.)
+ * via Gemini `google_search` grounding using strictly server-side `process.env.GEMINI_API_KEY`.
+ */
+export async function refreshScrapPricesFromWeb(): Promise<WebPriceSyncResult> {
+  const ai = getGeminiClient();
+  if (!ai) {
+    throw new Error(
+      'GEMINI_API_KEY is missing on the server. Add your Gemini API key in Environment Variables / Secrets to enable live daily web price updates.'
+    );
+  }
+
+  const existingPrices = await db.select().from(plasticPrices);
+  if (existingPrices.length === 0) {
+    return {
+      updatedCount: 0,
+      skippedOverrides: 0,
+      sources: [],
+      syncedAt: new Date().toISOString(),
+      modelUsed: 'gemini-helium',
+      message: 'No plastic price grades found to update.',
+    };
+  }
+
+  const gradeList = existingPrices
+    .filter((p) => !p.isOverride)
+    .map((p) => `- ID ${p.id}: ${p.resinCode} | ${p.grade} | Region: ${p.city} | Current: ₹${p.pricePerKgMin}–₹${p.pricePerKgMax}/kg`)
+    .join('\n');
+
+  if (!gradeList) {
+    return {
+      updatedCount: 0,
+      skippedOverrides: existingPrices.length,
+      sources: [],
+      syncedAt: new Date().toISOString(),
+      modelUsed: 'gemini-helium',
+      message: 'All price rows have manual admin overrides enabled.',
+    };
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const prompt = `Search live Indian recycling/scrap websites (such as IndiaMART, RecycleInMe, PlasticNews, TradeIndia, or regional scrap price reports) for current approximate recycled plastic scrap prices in India as of ${today}.
+Estimate realistic current INR per kg ranges (min and max integers) for each grade below:
+${gradeList}
+
+Return ONLY a valid JSON object matching this shape:
+{
+  "updates": [
+    {
+      "id": <number>,
+      "pricePerKgMin": <integer>,
+      "pricePerKgMax": <integer>,
+      "sourceName": "<short website/source name>",
+      "sourceUrl": "<https://...>"
+    }
+  ],
+  "summaryNote": "<1 short sentence summarizing market direction>"
+}`;
+
+  const interaction = await ai.interactions.create({
+    model: 'gemini-helium',
+    input: prompt,
+    system_instruction:
+      'You are Punarchakra’s Indian recycled plastic market analyst. Use Google Search to check current real scrap plastic rates in INR/kg across Indian trade websites. Keep prices realistic (between ₹5 and ₹120/kg) and never invent fake URLs.',
+    tools: [{ type: 'google_search' }],
+    store: false,
+  });
+
+  const raw = interaction.output_text?.trim() || '';
+  if (!raw) {
+    throw new Error('AI web search returned an empty response. Please try again.');
+  }
+
+  const parsed = parseLooseJson<{
+    updates?: Array<{
+      id?: number;
+      pricePerKgMin?: number;
+      pricePerKgMax?: number;
+      sourceName?: string;
+      sourceUrl?: string;
+    }>;
+    summaryNote?: string;
+  }>(raw);
+
+  const monthLabel = new Date().toLocaleDateString('en-IN', { month: 'short' });
+  const sourcesMap = new Map<string, string>();
+  let updatedCount = 0;
+
+  for (const u of parsed.updates || []) {
+    const id = Number(u.id);
+    const min = Math.round(Number(u.pricePerKgMin));
+    const max = Math.round(Number(u.pricePerKgMax));
+    if (!Number.isInteger(id) || min < 4 || max < min || max > 200) continue;
+
+    const current = existingPrices.find((p) => p.id === id && !p.isOverride);
+    if (!current) continue;
+
+    const mid = Math.round((min + max) / 2);
+    const existingTrend = Array.isArray(current.trendJson) ? [...current.trendJson] : [];
+    const lastEntry = existingTrend[existingTrend.length - 1];
+    if (lastEntry && lastEntry.month === monthLabel) {
+      existingTrend[existingTrend.length - 1] = { month: monthLabel, price: mid };
+    } else {
+      existingTrend.push({ month: monthLabel, price: mid });
+      while (existingTrend.length > 6) existingTrend.shift();
+    }
+
+    const srcName = String(u.sourceName || 'Web Market Reference (AI Search)').trim().slice(0, 80);
+    const srcUrl = /^https?:\/\//i.test(String(u.sourceUrl || '')) ? String(u.sourceUrl).trim() : '';
+    if (srcUrl) sourcesMap.set(srcUrl, srcName);
+
+    await db
+      .update(plasticPrices)
+      .set({
+        pricePerKgMin: min,
+        pricePerKgMax: max,
+        sourceName: srcName,
+        sourceUrl: srcUrl,
+        trendJson: existingTrend,
+        updatedAt: new Date(),
+      })
+      .where(eq(plasticPrices.id, id));
+    updatedCount += 1;
+  }
+
+  const syncedAt = new Date().toISOString();
+  const sources = Array.from(sourcesMap.entries()).map(([url, title]) => ({ title, url }));
+
+  await db
+    .insert(siteSettings)
+    .values({
+      settingKey: 'price_sync_meta',
+      valueJson: {
+        lastSyncedAt: syncedAt,
+        updatedCount,
+        sources,
+        summaryNote: String(parsed.summaryNote || '').trim(),
+      },
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: siteSettings.settingKey,
+      set: {
+        valueJson: {
+          lastSyncedAt: syncedAt,
+          updatedCount,
+          sources,
+          summaryNote: String(parsed.summaryNote || '').trim(),
+        },
+        updatedAt: new Date(),
+      },
+    });
+
+  return {
+    updatedCount,
+    skippedOverrides: existingPrices.filter((p) => p.isOverride).length,
+    sources,
+    syncedAt,
+    modelUsed: 'gemini-helium (Google Search)',
+    message:
+      parsed.summaryNote?.trim() ||
+      `Updated ${updatedCount} recycled plastic price grade(s) from live web sources.`,
+  };
+}

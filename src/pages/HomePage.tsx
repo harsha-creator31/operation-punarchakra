@@ -99,23 +99,26 @@ export const HomePage: React.FC<HomePageProps> = ({
   gallery,
   aboutPreview,
 }) => {
-  const t = COPY[lang];
+  const t = COPY[lang] || COPY.en;
   const [sliderPos, setSliderPos] = useState(52);
   const [lightbox, setLightbox] = useState<ProjectPhoto | null>(null);
 
+  const safeStats = Array.isArray(statistics) ? statistics : [];
+  const safeGallery = Array.isArray(gallery) ? gallery : [];
+
   const headline =
     lang === 'te'
-      ? heroOverride?.headlineTe || t.hero.headline
-      : heroOverride?.headlineEn || t.hero.headline;
+      ? heroOverride?.headlineTe || t.hero?.headline || COPY.en.hero.headline
+      : heroOverride?.headlineEn || t.hero?.headline || COPY.en.hero.headline;
   const subtext =
     lang === 'te'
-      ? heroOverride?.subtitleTe || t.hero.subtext
-      : heroOverride?.subtitleEn || t.hero.subtext;
+      ? heroOverride?.subtitleTe || t.hero?.subtext || COPY.en.hero.subtext
+      : heroOverride?.subtitleEn || t.hero?.subtext || COPY.en.hero.subtext;
 
-  const punarchakraStats = statistics.filter((s) => s.scope === 'punarchakra');
-  const externalStats = statistics.filter((s) => s.scope === 'india' || s.scope === 'global');
+  const punarchakraStats = safeStats.filter((s) => s?.scope === 'punarchakra');
+  const externalStats = safeStats.filter((s) => s?.scope === 'india' || s?.scope === 'global');
 
-  const hasSharedPhotos = gallery.length > 0;
+  const hasSharedPhotos = safeGallery.length > 0;
 
   return (
     <div className="bg-white">

@@ -84,6 +84,8 @@ export const ProjectsPage: React.FC<{
   const { isAdmin, adminEmail } = useAdminStatus();
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<ProjectItem | null>(null);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteModalError, setDeleteModalError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState('');
 
@@ -112,19 +114,30 @@ export const ProjectsPage: React.FC<{
 
   const handleDeleteProject = async () => {
     if (!confirmDelete) return;
+    if (!deletePassword.trim()) {
+      setDeleteModalError('Please enter your admin password to remove this project.');
+      return;
+    }
     setDeleting(true);
     setActionError('');
+    setDeleteModalError('');
     try {
       const res = await authFetch(`/api/admin/projects/${confirmDelete.id}`, {
         method: 'DELETE',
+        body: JSON.stringify({ adminPassword: deletePassword }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Could not remove project.');
+      if (!res.ok) {
+        setDeleteModalError(data.error || 'Incorrect admin password.');
+        return;
+      }
       setConfirmDelete(null);
+      setDeletePassword('');
+      setDeleteModalError('');
       setReloadTick((t) => t + 1);
       onDataChange?.();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Could not remove project.');
+      setDeleteModalError(err instanceof Error ? err.message : 'Could not remove project.');
     } finally {
       setDeleting(false);
     }
@@ -355,7 +368,11 @@ export const ProjectsPage: React.FC<{
       {confirmDelete && (
         <div
           className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
-          onClick={() => setConfirmDelete(null)}
+          onClick={() => {
+            setConfirmDelete(null);
+            setDeletePassword('');
+            setDeleteModalError('');
+          }}
         >
           <div
             className="w-full max-w-md bg-white rounded-2xl p-6 shadow-xl"
@@ -364,7 +381,11 @@ export const ProjectsPage: React.FC<{
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-lg font-bold text-[#141414]">Remove project?</h3>
               <button
-                onClick={() => setConfirmDelete(null)}
+                onClick={() => {
+                  setConfirmDelete(null);
+                  setDeletePassword('');
+                  setDeleteModalError('');
+                }}
                 aria-label="Close"
                 className="p-1 text-[#71717A] hover:text-[#141414] cursor-pointer"
               >
@@ -374,16 +395,41 @@ export const ProjectsPage: React.FC<{
             <p className="mt-2 text-sm text-[#52525B]">
               This will permanently remove <strong>{confirmDelete.title}</strong> along with its registered teams and uploaded photos.
             </p>
+            <div className="mt-4 space-y-1.5">
+              <label className="block text-xs font-semibold text-[#141414]">
+                Enter Admin Password to confirm
+              </label>
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={deletePassword}
+                onChange={(e) => {
+                  setDeletePassword(e.target.value);
+                  setDeleteModalError('');
+                }}
+                placeholder="Enter your admin password"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#D62828] focus:outline-none text-sm"
+              />
+            </div>
+            {deleteModalError && (
+              <div className="mt-3 p-2.5 rounded-xl bg-[#FDECEC] text-xs text-[#B01E1E]">
+                {deleteModalError}
+              </div>
+            )}
             <div className="mt-6 flex items-center justify-end gap-3">
               <button
-                onClick={() => setConfirmDelete(null)}
+                onClick={() => {
+                  setConfirmDelete(null);
+                  setDeletePassword('');
+                  setDeleteModalError('');
+                }}
                 className="px-4 py-2 rounded-xl border border-[#E5E7EB] text-sm font-medium text-[#141414] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 onClick={handleDeleteProject}
-                disabled={deleting}
+                disabled={deleting || !deletePassword.trim()}
                 className="px-4 py-2 rounded-xl bg-[#D62828] hover:bg-[#B01E1E] disabled:opacity-60 text-sm font-semibold text-white cursor-pointer"
               >
                 {deleting ? 'Removing…' : 'Remove project'}
@@ -411,6 +457,9 @@ export const ProjectDetailPage: React.FC<{
   } | null>(null);
   const [error, setError] = useState('');
   const [confirmProjectDelete, setConfirmProjectDelete] = useState(false);
+  const [detailDeletePassword, setDetailDeletePassword] = useState('');
+  const [detailDeleteError, setDetailDeleteError] = useState('');
+  const [detailDeleting, setDetailDeleting] = useState(false);
 
   // Direct Photo Upload state (for Admin, Team Leaders, and Group Members)
   const [showUploadForm, setShowUploadForm] = useState(false);
@@ -522,10 +571,27 @@ export const ProjectDetailPage: React.FC<{
 
   const handleDeleteProject = async () => {
     if (!data) return;
-    const res = await authFetch(`/api/admin/projects/${data.project.id}`, { method: 'DELETE' });
-    if (res.ok) {
+    if (!detailDeletePassword.trim()) {
+      setDetailDeleteError('Please enter your admin password to remove this project.');
+      return;
+    }
+    setDetailDeleting(true);
+    setDetailDeleteError('');
+    try {
+      const res = await authFetch(`/api/admin/projects/${data.project.id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ adminPassword: detailDeletePassword }),
+      });
+      const resJson = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setDetailDeleteError(resJson.error || 'Incorrect admin password.');
+        return;
+      }
+      setDetailDeletePassword('');
       onDataChange?.();
       navigate('/projects');
+    } finally {
+      setDetailDeleting(false);
     }
   };
 
@@ -862,25 +928,55 @@ export const ProjectDetailPage: React.FC<{
       {confirmProjectDelete && (
         <div
           className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
-          onClick={() => setConfirmProjectDelete(false)}
+          onClick={() => {
+            setConfirmProjectDelete(false);
+            setDetailDeletePassword('');
+            setDetailDeleteError('');
+          }}
         >
           <div className="w-full max-w-md bg-white rounded-2xl p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold text-[#141414]">Remove this project?</h3>
             <p className="mt-2 text-sm text-[#52525B]">
               This permanently removes <strong>{project.title}</strong>, its team records, and its photos.
             </p>
+            <div className="mt-4 space-y-1.5">
+              <label className="block text-xs font-semibold text-[#141414]">
+                Enter Admin Password to confirm
+              </label>
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={detailDeletePassword}
+                onChange={(e) => {
+                  setDetailDeletePassword(e.target.value);
+                  setDetailDeleteError('');
+                }}
+                placeholder="Enter your admin password"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#D62828] focus:outline-none text-sm"
+              />
+            </div>
+            {detailDeleteError && (
+              <div className="mt-3 p-2.5 rounded-xl bg-[#FDECEC] text-xs text-[#B01E1E]">
+                {detailDeleteError}
+              </div>
+            )}
             <div className="mt-6 flex justify-end gap-3">
               <button
-                onClick={() => setConfirmProjectDelete(false)}
+                onClick={() => {
+                  setConfirmProjectDelete(false);
+                  setDetailDeletePassword('');
+                  setDetailDeleteError('');
+                }}
                 className="px-4 py-2 rounded-xl border border-[#E5E7EB] text-sm cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 onClick={handleDeleteProject}
-                className="px-4 py-2 rounded-xl bg-[#D62828] text-white text-sm font-semibold cursor-pointer"
+                disabled={detailDeleting || !detailDeletePassword.trim()}
+                className="px-4 py-2 rounded-xl bg-[#D62828] hover:bg-[#B01E1E] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
               >
-                Remove project
+                {detailDeleting ? 'Removing…' : 'Remove project'}
               </button>
             </div>
           </div>

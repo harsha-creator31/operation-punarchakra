@@ -43,7 +43,13 @@ import {
   type AuthRequest,
 } from './src/middleware/auth.ts';
 import { sanitizeCsvCell, sanitizeRichHtml } from './src/lib/sanitize.ts';
-import { askAiGateway, draftProjectWithAi, getDeepPlasticInfo, scanPlasticImage } from './src/lib/ai-gateway.ts';
+import {
+  askAiGateway,
+  draftProjectWithAi,
+  getDeepPlasticInfo,
+  refreshScrapPricesFromWeb,
+  scanPlasticImage,
+} from './src/lib/ai-gateway.ts';
 import {
   DEFAULT_ADMIN_WHATSAPP,
   DEFAULT_CONTACT_PHONE,
@@ -406,6 +412,11 @@ app.get('/api/health', (_req, res) => {
     status: 'ok',
     service: 'punarchakra',
     uptimeSec: Math.round(process.uptime()),
+    env: {
+      geminiConfigured: Boolean(process.env['GEMINI_API_KEY']),
+      dbConfigured: Boolean(process.env['SQL_HOST'] && process.env['SQL_DB_NAME']),
+      razorpayConfigured: Boolean(process.env['RAZORPAY_KEY_ID'] && process.env['RAZORPAY_KEY_SECRET']),
+    },
   });
 });
 
@@ -2200,13 +2211,54 @@ app.put('/api/admin/projects/:id', requireAdmin, async (req: AuthRequest, res) =
 app.delete('/api/admin/projects/:id', requireAdmin, async (req: AuthRequest, res) => {
   try {
     const id = Number(req.params['id']);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: 'Invalid project ID.' });
+      return;
+    }
+
+    const bodyPassword =
+      req.body && typeof req.body === 'object' && typeof (req.body as Record<string, unknown>)['adminPassword'] === 'string'
+        ? String((req.body as Record<string, unknown>)['adminPassword'])
+        : '';
+    const headerPassword = typeof req.headers['x-admin-password'] === 'string' ? req.headers['x-admin-password'] : '';
+    const providedPassword = (bodyPassword || headerPassword).trim();
+
+    if (!providedPassword) {
+      res.status(403).json({
+        error: 'Admin password is required to remove a project. Please enter your password.',
+      });
+      return;
+    }
+
+    const verifiedAdmin = await verifyFellowCredentials(
+      req.dbUser!.email,
+      providedPassword,
+      process.env['ADMIN_PASSCODE']
+    );
+    if (!verifiedAdmin) {
+      await logAdminAction(
+        req.dbUser!.email,
+        'Blocked project deletion',
+        `Incorrect password entered while trying to delete project #${id}`
+      );
+      res.status(403).json({
+        error: 'Incorrect admin password. Project was NOT removed.',
+      });
+      return;
+    }
+
     const [deleted] = await db.delete(projects).where(eq(projects.id, id)).returning();
     if (!deleted) {
       res.status(404).json({ error: 'Project not found.' });
       return;
     }
     await syncLivePunarchakraStats();
-    await logAdminAction(req.dbUser!.email, 'Deleted project', deleted.title);
+    clearPublicCache();
+    await logAdminAction(
+      req.dbUser!.email,
+      'Deleted project (password verified)',
+      deleted.title
+    );
     res.json({ success: true });
   } catch (err) {
     console.error('Delete project error:', err);
@@ -2799,6 +2851,48 @@ app.patch('/api/admin/prices/:id', requireAdmin, async (req: AuthRequest, res) =
   res.json({ price: updated });
 });
 
+// Admin Daily Web-Grounded Plastic Scrap Price Sync (Gemini + Google Search)
+app.post('/api/admin/prices/sync-web', requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const result = await refreshScrapPricesFromWeb();
+    clearPublicCache();
+    await logAdminAction(
+      req.dbUser!.email,
+      'Synced live plastic prices from web',
+      `Updated ${result.updatedCount} grade(s) via ${result.modelUsed}`
+    );
+    res.json({ success: true, ...result });
+  } catch (err) {
+    console.error('Web price sync error:', err);
+    const msg = err instanceof Error ? err.message : 'Could not sync live web prices right now.';
+    res.status(502).json({ error: msg });
+  }
+});
+
+// Safe non-blocking daily auto-sync check (at most once every 24h when GEMINI_API_KEY is configured)
+let dailyPriceCheckRunning = false;
+async function maybeAutoRefreshDailyPrices() {
+  if (dailyPriceCheckRunning || !process.env['GEMINI_API_KEY']) return;
+  dailyPriceCheckRunning = true;
+  try {
+    const rows = await db
+      .select()
+      .from(siteSettings)
+      .where(eq(siteSettings.settingKey, 'price_sync_meta'));
+    const last = String(rows[0]?.valueJson?.['lastSyncedAt'] || '');
+    const lastMs = last ? new Date(last).getTime() : 0;
+    const oneDayMs = 24 * 60 * 60 * 1000;
+    if (!lastMs || Date.now() - lastMs > oneDayMs) {
+      await refreshScrapPricesFromWeb();
+      clearPublicCache();
+    }
+  } catch (err) {
+    console.warn('Daily auto price sync skipped:', err instanceof Error ? err.message : err);
+  } finally {
+    dailyPriceCheckRunning = false;
+  }
+}
+
 // Admin Knowledge Base Sources (for AI Guide RAG)
 app.get('/api/admin/knowledge', requireAdmin, async (_req, res) => {
   const rows = await db.select().from(knowledgeSources).orderBy(desc(knowledgeSources.createdAt));
@@ -3109,6 +3203,9 @@ async function startServer() {
 
   const server = app.listen(port, '0.0.0.0', () => {
     console.log(`Punarchakra server listening on http://0.0.0.0:${port}`);
+    // Trigger one non-blocking daily price check after boot (and once every 24h while running)
+    setTimeout(() => void maybeAutoRefreshDailyPrices(), 15_000);
+    setInterval(() => void maybeAutoRefreshDailyPrices(), 24 * 60 * 60 * 1000).unref();
   });
   // Tuning for 100+ concurrent keep-alive connections
   server.keepAliveTimeout = 65_000;
