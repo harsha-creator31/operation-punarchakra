@@ -662,13 +662,19 @@ function parseLooseJson<T>(raw: string): T {
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
+  const unwrap = (val: unknown): T => {
+    if (Array.isArray(val) && val.length > 0 && typeof val[0] === 'object' && val[0] !== null) {
+      return val[0] as T;
+    }
+    return val as T;
+  };
   try {
-    return JSON.parse(unfenced) as T;
+    return unwrap(JSON.parse(unfenced));
   } catch {
     const start = unfenced.indexOf('{');
     const end = unfenced.lastIndexOf('}');
     if (start >= 0 && end > start) {
-      return JSON.parse(unfenced.slice(start, end + 1)) as T;
+      return unwrap(JSON.parse(unfenced.slice(start, end + 1)));
     }
     throw new Error('AI response was not valid JSON.');
   }
@@ -779,10 +785,9 @@ export async function scanPlasticImage(options: {
   };
 
   const modelsToTry: Array<{ model: string; useSchema: boolean; label: string }> = [
-    { model: 'gemini-helium', useSchema: true, label: 'gemini-helium' },
-    { model: 'gemini-4-neon', useSchema: true, label: 'gemini-4-neon' },
-    { model: 'gemini-helium', useSchema: false, label: 'gemini-helium' },
     { model: 'gemini-3.5-flash-lite', useSchema: false, label: 'gemini-3.5-flash-lite' },
+    { model: 'gemini-helium', useSchema: true, label: 'gemini-helium' },
+    { model: 'gemini-4-neon', useSchema: false, label: 'gemini-4-neon' },
   ];
 
   let lastErr: unknown = null;
@@ -956,9 +961,8 @@ Return a single valid JSON object with keys: overview, healthSafety, recyclingSt
     : promptText;
 
   const modelsToTry: Array<{ model: string; useSchema: boolean }> = [
-    { model: 'gemini-4-neon', useSchema: true },
-    { model: 'gemini-helium', useSchema: true },
     { model: 'gemini-3.5-flash-lite', useSchema: false },
+    { model: 'gemini-helium', useSchema: true },
   ];
 
   for (const attempt of modelsToTry) {

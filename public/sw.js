@@ -1,4 +1,4 @@
-const CACHE_NAME = 'punarchakra-v7';
+const CACHE_NAME = 'punarchakra-v10';
 const STATIC_ASSETS = ['/manifest.json', '/pwa-192x192.png', '/images/punarchakra-logo.png'];
 
 self.addEventListener('install', (event) => {

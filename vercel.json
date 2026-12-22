@@ -1,4 +1,9 @@
 {
+  "functions": {
+    "api/ai/**/*.js": {
+      "maxDuration": 60
+    }
+  },
   "rewrites": [
     {
       "source": "/((?!api/|assets/|images/|src/assets/|sw\\.js|manifest\\.json|icon\\.svg|favicon\\.ico|apple-touch-icon\\.png|pwa-.*\\.png|.*\\.(?:jpg|jpeg|png|webp|gif|svg|ico|woff2?|css|js|json|map)$).*)",

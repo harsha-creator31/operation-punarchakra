@@ -12,7 +12,17 @@ if ('serviceWorker' in navigator) {
       navigator.serviceWorker
         .register('/sw.js', { updateViaCache: 'none' })
         .then((reg) => {
-          reg.update().catch(() => undefined);
+          const checkForUpdate = () => {
+            reg.update().catch(() => undefined);
+          };
+
+          checkForUpdate();
+          // Check automatically when returning to the app or tab after a new deploy
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') checkForUpdate();
+          });
+          window.addEventListener('focus', checkForUpdate);
+          window.setInterval(checkForUpdate, 5 * 60 * 1000);
 
           if (reg.waiting) {
             reg.waiting.postMessage({ type: 'SKIP_WAITING' });

@@ -65,13 +65,17 @@ export function parseLooseJson(raw) {
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
+  const unwrap = (val) =>
+    Array.isArray(val) && val.length > 0 && typeof val[0] === 'object' && val[0] !== null
+      ? val[0]
+      : val;
   try {
-    return JSON.parse(unfenced);
+    return unwrap(JSON.parse(unfenced));
   } catch {
     const start = unfenced.indexOf('{');
     const end = unfenced.lastIndexOf('}');
     if (start >= 0 && end > start) {
-      return JSON.parse(unfenced.slice(start, end + 1));
+      return unwrap(JSON.parse(unfenced.slice(start, end + 1)));
     }
     throw new Error('AI response was not valid JSON.');
   }

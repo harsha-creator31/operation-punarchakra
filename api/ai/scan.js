@@ -61,9 +61,8 @@ export default async function handler(req, res) {
   };
 
   const attempts = [
-    { model: 'gemini-helium', useSchema: true },
-    { model: 'gemini-4-neon', useSchema: true },
     { model: 'gemini-3.5-flash-lite', useSchema: false },
+    { model: 'gemini-helium', useSchema: true },
   ];
 
   let lastErr = null;

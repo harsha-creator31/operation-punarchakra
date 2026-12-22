@@ -73,9 +73,8 @@ Return a single valid JSON object with keys: overview, healthSafety, recyclingSt
   };
 
   for (const attempt of [
-    { model: 'gemini-4-neon', useSchema: true },
-    { model: 'gemini-helium', useSchema: true },
     { model: 'gemini-3.5-flash-lite', useSchema: false },
+    { model: 'gemini-helium', useSchema: true },
   ]) {
     try {
       const interaction = await ai.interactions.create({

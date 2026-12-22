@@ -79,16 +79,19 @@ export const PlasticHubPage: React.FC<{
     setDeepInfo(null);
     setDeepError('');
     setScanning(true);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 35_000);
     try {
       const res = await fetch('/api/ai/scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imageDataUrl: dataUrl, language: lang }),
+        signal: controller.signal,
       });
       const contentType = (res.headers.get('content-type') || '').toLowerCase();
       if (!contentType.includes('application/json')) {
         throw new Error(
-          'AI scan endpoint is unavailable on this host. Ensure /api/ai/scan is deployed and GEMINI_API_KEY is set.'
+          'AI scan endpoint returned an unexpected response. Please try again in a moment.'
         );
       }
       const data = await res.json().catch(() => ({}));
@@ -96,8 +99,13 @@ export const PlasticHubPage: React.FC<{
       if (!data.result) throw new Error('Could not read plastic details. Please try again.');
       setScanResult(data.result);
     } catch (err) {
-      setScanError(err instanceof Error ? err.message : 'Unable to scan right now.');
+      if (err instanceof Error && err.name === 'AbortError') {
+        setScanError('The scan took too long on this connection. Please try again with a clearer, well-lit photo.');
+      } else {
+        setScanError(err instanceof Error ? err.message : 'Unable to scan right now.');
+      }
     } finally {
+      window.clearTimeout(timer);
       setScanning(false);
     }
   };
@@ -106,6 +114,8 @@ export const PlasticHubPage: React.FC<{
     if (!scanResult) return;
     setLoadingDeepInfo(true);
     setDeepError('');
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 28_000);
     try {
       const res = await fetch('/api/ai/scan/details', {
         method: 'POST',
@@ -115,23 +125,62 @@ export const PlasticHubPage: React.FC<{
           resinCode: scanResult.resinCode,
           resinNumber: scanResult.resinNumber ?? null,
           plasticShortName: scanResult.plasticShortName,
-          imageDataUrl: scanPreview || undefined,
           language: lang,
         }),
+        signal: controller.signal,
       });
       const contentType = (res.headers.get('content-type') || '').toLowerCase();
       if (!contentType.includes('application/json')) {
-        throw new Error(
-          'Deep AI endpoint is unavailable on this host. Ensure GEMINI_API_KEY is set in server environment variables.'
-        );
+        throw new Error('Deep AI endpoint is temporarily unavailable.');
       }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Could not load extra AI information.');
       if (!data.details) throw new Error('No extra details returned. Please try again.');
       setDeepInfo(data.details);
     } catch (err) {
-      setDeepError(err instanceof Error ? err.message : 'Unable to load extra AI info right now.');
+      // Fallback gracefully to the built-in 7-resin guide & prices so the user still gets real info
+      const match = scanResult.resinNumber
+        ? plastics.find((p) => p.resinCode === scanResult.resinNumber)
+        : plastics.find((p) =>
+            (scanResult.plasticShortName || scanResult.resinCode || '')
+              .toUpperCase()
+              .includes(p.shortName.toUpperCase())
+          );
+      const priceMatch = prices.filter((p) =>
+        match ? p.resinCode.toUpperCase().includes(match.shortName.toUpperCase()) : false
+      );
+      if (match) {
+        setDeepInfo({
+          overview: `${match.fullName} (#${match.resinCode} ${match.shortName}) — commonly used for ${lang === 'te' && match.usedForTe ? match.usedForTe : match.usedFor}`,
+          healthSafety: `Harm level: ${match.harmLevel}. ${lang === 'te' && match.harmNoteTe ? match.harmNoteTe : match.harmNote}`,
+          recyclingSteps: [
+            lang === 'te' && match.howToRecycleTe ? match.howToRecycleTe : match.howToRecycle,
+            ...(match.processStepsJson || []).slice(0, 3),
+          ],
+          scrapValueIndia:
+            priceMatch.length > 0
+              ? priceMatch.map((p) => `${p.grade} (${p.city}): ₹${p.pricePerKgMin}–₹${p.pricePerKgMax}/kg`).join('; ')
+              : 'Check the Scrap Prices tab for current regional INR/kg rates.',
+          alternatives: [
+            'Reusable stainless-steel or glass containers',
+            'Cloth or jute bags instead of single-use pouches',
+            'Refill packs to cut down disposable packaging',
+          ],
+          disposalTips: `When recycled cleanly, it becomes: ${lang === 'te' && match.madeIntoTe ? match.madeIntoTe : match.madeInto}`,
+          localNote: 'Shown from the built-in Punarchakra Resin Guide while live AI was busy.',
+          modelUsed: 'Punarchakra Resin Guide',
+        });
+      } else {
+        setDeepError(
+          err instanceof Error && err.name === 'AbortError'
+            ? 'Loading extra AI info timed out. Please tap retry.'
+            : err instanceof Error
+            ? err.message
+            : 'Unable to load extra AI info right now.'
+        );
+      }
     } finally {
+      window.clearTimeout(timer);
       setLoadingDeepInfo(false);
     }
   };
@@ -145,7 +194,8 @@ export const PlasticHubPage: React.FC<{
     setDeepInfo(null);
     setDeepError('');
     try {
-      const dataUrl = await compressAndStripImage(file, 1024, 0.85);
+      // Compact resize (768px, 0.72 JPEG) keeps mobile/PWA upload fast & under serverless limits
+      const dataUrl = await compressAndStripImage(file, 768, 0.72);
       setScanPreview(dataUrl);
       await runScan(dataUrl);
     } catch (err) {
